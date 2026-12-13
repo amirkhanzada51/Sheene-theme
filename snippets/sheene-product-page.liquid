@@ -1961,6 +1961,91 @@
         {% unless current_variant.compare_at_price > current_variant.price %}hidden{% endunless %}>{% if off_pct >= 1 %}{{ off_pct }}% OFF{% else %}Sale{% endif %}</span>
     </div>
 
+    {% if has_real_options and use_tiles %}
+      {% comment %} Tiles: product par tag "variant-tiles" ho aur ek hi option ho {% endcomment %}
+      <div class="sh-variants">
+        <fieldset class="sh-variants-box">
+          <legend class="sh-variants-legend">{{ VARIANT_BOX_TITLE }}</legend>
+          {% assign option = product.options_with_values.first %}
+          <div class="sh-option" data-option-position="{{ option.position }}">
+            <span class="sh-option-label">{{ OPTION_LABEL_PREFIX }} {{ option.name }}</span>
+            <div class="sh-tiles">
+              {% for value in option.values %}
+                {%- liquid
+                  assign tv = product.variants | where: 'option1', value | first
+                  assign tile_img = tv.featured_image
+                  if tile_img == blank
+                    assign want = value | handleize
+                    for m in product.media
+                      assign m_first = m.alt | slice: 0
+                      if m_first == '#'
+                        assign m_tag = m.alt | remove_first: '#' | handleize
+                        if m_tag == want and m.preview_image != blank
+                          assign tile_img = m.preview_image
+                          break
+                        endif
+                      endif
+                    endfor
+                  endif
+                  if tile_img == blank
+                    assign tile_img = product.featured_image
+                  endif
+                  assign tile_save = 0
+                  if tv.compare_at_price > tv.price
+                    assign tile_save = tv.compare_at_price | minus: tv.price
+                  endif
+                -%}
+                <button
+                  type="button"
+                  class="sh-pill sh-tile{% if option.selected_value == value %} is-selected{% endif %}{% unless tv.available %} is-unavailable{% endunless %}"
+                  data-option-position="{{ option.position }}"
+                  data-option-value="{{ value | escape }}"
+                  aria-pressed="{% if option.selected_value == value %}true{% else %}false{% endif %}"
+                  aria-label="{{ value | escape }}, {{ tv.price | money_without_trailing_zeros | strip_html | escape }}"
+                >
+                  <span class="sh-tile__media">
+                    {%- if tile_img != blank -%}
+                      {{ tile_img | image_url: width: 240 | image_tag: loading: 'lazy', widths: '120,180,240', sizes: '120px', alt: '' }}
+                    {%- endif -%}
+                  </span>
+                  {%- if tile_save > 0 -%}
+                    <span class="sh-tile__save">{{ TILE_SAVE_TEXT }} {{ tile_save | money_without_trailing_zeros }}</span>
+                  {%- endif -%}
+                  <span class="sh-tile__name">{{ value }}</span>
+                  <span class="sh-tile__price">{{ tv.price | money_without_trailing_zeros }}</span>
+                </button>
+              {% endfor %}
+            </div>
+          </div>
+        </fieldset>
+      </div>
+    {% elsif has_real_options %}
+      <div class="sh-variants">
+        <fieldset class="sh-variants-box">
+          <legend class="sh-variants-legend">{{ VARIANT_BOX_TITLE }}</legend>
+
+          {% for option in product.options_with_values %}
+            {% unless option.name == 'Title' and option.values.size == 1 %}
+              <div class="sh-option" data-option-position="{{ option.position }}">
+                <span class="sh-option-label">{{ OPTION_LABEL_PREFIX }} {{ option.name }}</span>
+                <div class="sh-option-values">
+                  {% for value in option.values %}
+                    <button
+                      type="button"
+                      class="sh-pill{% if option.selected_value == value %} is-selected{% endif %}"
+                      data-option-position="{{ option.position }}"
+                      data-option-value="{{ value | escape }}"
+                      aria-pressed="{% if option.selected_value == value %}true{% else %}false{% endif %}"
+                    >{{ value }}</button>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endunless %}
+          {% endfor %}
+        </fieldset>
+      </div>
+    {% endif %}
+
     {% if intro_field != blank %}
       <div class="sh-intro">
         {% if intro_field.type == 'rich_text_field' %}
@@ -2141,90 +2226,6 @@
       </ul>
     </div>
 
-    {% if has_real_options and use_tiles %}
-      {% comment %} Tiles: product par tag "variant-tiles" ho aur ek hi option ho {% endcomment %}
-      <div class="sh-variants">
-        <fieldset class="sh-variants-box">
-          <legend class="sh-variants-legend">{{ VARIANT_BOX_TITLE }}</legend>
-          {% assign option = product.options_with_values.first %}
-          <div class="sh-option" data-option-position="{{ option.position }}">
-            <span class="sh-option-label">{{ OPTION_LABEL_PREFIX }} {{ option.name }}</span>
-            <div class="sh-tiles">
-              {% for value in option.values %}
-                {%- liquid
-                  assign tv = product.variants | where: 'option1', value | first
-                  assign tile_img = tv.featured_image
-                  if tile_img == blank
-                    assign want = value | handleize
-                    for m in product.media
-                      assign m_first = m.alt | slice: 0
-                      if m_first == '#'
-                        assign m_tag = m.alt | remove_first: '#' | handleize
-                        if m_tag == want and m.preview_image != blank
-                          assign tile_img = m.preview_image
-                          break
-                        endif
-                      endif
-                    endfor
-                  endif
-                  if tile_img == blank
-                    assign tile_img = product.featured_image
-                  endif
-                  assign tile_save = 0
-                  if tv.compare_at_price > tv.price
-                    assign tile_save = tv.compare_at_price | minus: tv.price
-                  endif
-                -%}
-                <button
-                  type="button"
-                  class="sh-pill sh-tile{% if option.selected_value == value %} is-selected{% endif %}{% unless tv.available %} is-unavailable{% endunless %}"
-                  data-option-position="{{ option.position }}"
-                  data-option-value="{{ value | escape }}"
-                  aria-pressed="{% if option.selected_value == value %}true{% else %}false{% endif %}"
-                  aria-label="{{ value | escape }}, {{ tv.price | money_without_trailing_zeros | strip_html | escape }}"
-                >
-                  <span class="sh-tile__media">
-                    {%- if tile_img != blank -%}
-                      {{ tile_img | image_url: width: 240 | image_tag: loading: 'lazy', widths: '120,180,240', sizes: '120px', alt: '' }}
-                    {%- endif -%}
-                  </span>
-                  {%- if tile_save > 0 -%}
-                    <span class="sh-tile__save">{{ TILE_SAVE_TEXT }} {{ tile_save | money_without_trailing_zeros }}</span>
-                  {%- endif -%}
-                  <span class="sh-tile__name">{{ value }}</span>
-                  <span class="sh-tile__price">{{ tv.price | money_without_trailing_zeros }}</span>
-                </button>
-              {% endfor %}
-            </div>
-          </div>
-        </fieldset>
-      </div>
-    {% elsif has_real_options %}
-      <div class="sh-variants">
-        <fieldset class="sh-variants-box">
-          <legend class="sh-variants-legend">{{ VARIANT_BOX_TITLE }}</legend>
-
-          {% for option in product.options_with_values %}
-            {% unless option.name == 'Title' and option.values.size == 1 %}
-              <div class="sh-option" data-option-position="{{ option.position }}">
-                <span class="sh-option-label">{{ OPTION_LABEL_PREFIX }} {{ option.name }}</span>
-                <div class="sh-option-values">
-                  {% for value in option.values %}
-                    <button
-                      type="button"
-                      class="sh-pill{% if option.selected_value == value %} is-selected{% endif %}"
-                      data-option-position="{{ option.position }}"
-                      data-option-value="{{ value | escape }}"
-                      aria-pressed="{% if option.selected_value == value %}true{% else %}false{% endif %}"
-                    >{{ value }}</button>
-                  {% endfor %}
-                </div>
-              </div>
-            {% endunless %}
-          {% endfor %}
-        </fieldset>
-      </div>
-    {% endif %}
 
     <script type="application/json" data-sh-variant-data>
       [{% for v in product.variants %}{
