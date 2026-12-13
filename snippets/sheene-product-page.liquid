@@ -106,6 +106,18 @@
   pehli) wo eager + fetchpriority high (preload nahi, neeche note). Baaki slides aur saare
   thumbnails lazy. Ye mat hatana, TikTok traffic ka LCP isi se theek hua.
 
+  VARIANT TILES + VARIANT KI APNI IMAGES
+  --------------------------------------
+  Tiles (image, SAVE Rs X badge, naam, rate): product par tag "variant-tiles"
+  lagao, aur product ka ek hi option ho (jaise Pack: 1 Bottle / 2 Bottles).
+  Tile ki image: variant ki apni image, warna us variant ki pehli # wali
+  image, warna product ki pehli image. Tag na ho to purane pills.
+  Images: admin mein image ka alt text "#2 Bottles" (# + option value) rakho
+  to wo image sirf us variant par slider mein aati hai. Bina # wali images
+  har variant par. Variant badlo to slider, thumbnails aur zoom sirf us ki
+  images dikhate hain. Har product par chalta hai, kisi image par # na ho to
+  kuch nahi badalta.
+
   ESTIMATED DELIVERY
   ------------------
   Light timeline card (Purchased > Processing > Delivered).
@@ -163,6 +175,15 @@
   assign VARIANT_BOX_TITLE = 'Choose variants'
   assign OPTION_LABEL_PREFIX = 'Select'
   assign PILL_RADIUS = '4px'
+
+  # ---- variant tiles (image + SAVE badge + naam + rate) ----
+  # Sirf us product par jis par ye tag laga ho aur ek hi option ho.
+  # Baaki variant wale products par purane pills hi rehte hain.
+  assign TILES_TAG = 'variant-tiles'
+  assign TILE_SAVE_TEXT = 'SAVE'
+  assign TILE_SAVE_BG = '#E5177E'
+  assign TILE_SAVE_COLOR = '#FFFFFF'
+  assign TILE_MIN = '104px'
 
   assign HIDE_ARROWS_MOBILE = true
   assign MOBILE_GALLERY_GAP = '1.75rem'
@@ -1119,6 +1140,67 @@
   }
   .sh-pill.is-unavailable.is-selected { box-shadow: none; font-weight: var(--font-body--weight, 400); }
 
+  /* variant ke hisaab se chhupi images / arrows */
+  .sh-gallery-slide[hidden], .sh-gallery-thumb[hidden], .sh-gallery-dot[hidden], .sh-gallery-arrow[hidden] { display: none !important; }
+
+  /* ---------- variant tiles ---------- */
+  .sh-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax({{ TILE_MIN }}, 1fr));
+    gap: 0.6rem;
+  }
+  .sh-pill.sh-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0 0 0.55rem;
+    min-height: 0;
+    text-align: left;
+    line-height: 1.25;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--color-background, #FFFFFF);
+  }
+  .sh-tile__media {
+    display: block;
+    aspect-ratio: 1 / 1;
+    background: rgb(var(--color-foreground-rgb, 17 17 17) / 0.04);
+  }
+  .sh-tile__media img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .sh-tile__save {
+    display: block;
+    padding: 0.3em 0.4em;
+    background: {{ TILE_SAVE_BG }};
+    color: {{ TILE_SAVE_COLOR }};
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .sh-tile__name {
+    display: block;
+    padding: 0.5rem 0.55rem 0.1rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sh-tile__price {
+    display: block;
+    padding: 0 0.55rem;
+    font-size: 0.78rem;
+    color: rgb(var(--color-foreground-rgb, 17 17 17) / 0.7);
+  }
+  .sh-pill.sh-tile.is-selected { font-weight: inherit; }
+  .sh-pill.sh-tile.is-unavailable { text-decoration: none; opacity: 0.45; }
+  @media screen and (max-width: 749px) {
+    .sh-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+
   /* ---------- mobile ---------- */
   @media screen and (max-width: 749px) {
     {% if HIDE_ARROWS_MOBILE %}.sh-gallery-arrow { display: none; }{% endif %}
@@ -1183,25 +1265,72 @@
     # Baaki sab slides lazy. Pehle sab lazy thin, mobile LCP 10.7s tha.
     # Variant wala check zaroori hai: ad link mein ?variant= ho to JS usi
     # variant ki image par slider le jata hai, wahi pehli nazar wali image hai.
-    assign sh_lcp_media_id = product.media.first.id
     assign sh_lcp_variant = product.selected_or_first_available_variant
+
+    # VARIANT IMAGE SETS: image ke alt text ke shuru mein #<option value>
+    # likho (jaise "#2 Bottles"), to wo image sirf us variant par dikhegi.
+    # Bina # wali images har variant par dikhti hain. Kisi variant ki ek bhi
+    # image na bache to saari dikhti hain.
+    assign sh_sel_handles = '|'
+    for o in sh_lcp_variant.options
+      assign sh_sel_handles = sh_sel_handles | append: o | handleize | append: '|'
+    endfor
+    assign sh_hidden_ids = '|'
+    assign sh_visible_count = 0
+    for m in product.media
+      assign sh_tag = ''
+      assign sh_first = m.alt | slice: 0
+      if sh_first == '#'
+        assign sh_tag = m.alt | remove_first: '#' | handleize
+      endif
+      assign sh_key = '|' | append: sh_tag | append: '|'
+      if sh_tag == blank or sh_sel_handles contains sh_key
+        assign sh_visible_count = sh_visible_count | plus: 1
+      else
+        assign sh_hidden_ids = sh_hidden_ids | append: m.id | append: '|'
+      endif
+    endfor
+    if sh_visible_count == 0
+      assign sh_hidden_ids = '|'
+    endif
+
+    assign sh_lcp_media_id = nil
     if sh_lcp_variant.featured_media != blank
-      assign sh_lcp_media_id = sh_lcp_variant.featured_media.id
+      assign sh_key = '|' | append: sh_lcp_variant.featured_media.id | append: '|'
+      unless sh_hidden_ids contains sh_key
+        assign sh_lcp_media_id = sh_lcp_variant.featured_media.id
+      endunless
+    endif
+    if sh_lcp_media_id == nil
+      for m in product.media
+        assign sh_key = '|' | append: m.id | append: '|'
+        unless sh_hidden_ids contains sh_key
+          assign sh_lcp_media_id = m.id
+          break
+        endunless
+      endfor
     endif
 
     # Wahi slide aur uska thumbnail server se hi khule render hote hain,
     # taake JS chalne se pehle bhi sahi image dikhe (koi jump nahi).
     assign sh_start_index = 0
+    assign sh_start_pos = 0
+    assign sh_vis_seen = 0
     assign has_image = false
     for m in product.media
+      assign sh_key = '|' | append: m.id | append: '|'
       if m.id == sh_lcp_media_id
         assign sh_start_index = forloop.index0
+        assign sh_start_pos = sh_vis_seen
       endif
+      unless sh_hidden_ids contains sh_key
+        assign sh_vis_seen = sh_vis_seen | plus: 1
+      endunless
       if m.media_type == 'image'
         assign has_image = true
       endif
     endfor
-    assign sh_start_offset = sh_start_index | times: 100
+    assign sh_start_offset = sh_start_pos | times: 100
     assign start_is_image = false
     if product.media[sh_start_index].media_type == 'image'
       assign start_is_image = true
@@ -1224,7 +1353,15 @@
         {% if media_count > 0 %}
           <div class="sh-gallery-track"{% if sh_start_offset > 0 %} style="transform: translateX(-{{ sh_start_offset }}%);"{% endif %}>
             {% for media in product.media %}
-              <div class="sh-gallery-slide" data-index="{{ forloop.index0 }}">
+              {%- liquid
+                assign sh_tag = ''
+                assign sh_first = media.alt | slice: 0
+                if sh_first == '#'
+                  assign sh_tag = media.alt | remove_first: '#' | handleize
+                endif
+                assign sh_key = '|' | append: media.id | append: '|'
+              -%}
+              <div class="sh-gallery-slide" data-index="{{ forloop.index0 }}"{% if sh_tag != blank %} data-tag="{{ sh_tag }}"{% endif %}{% if sh_hidden_ids contains sh_key %} hidden{% endif %}>
                 {% case media.media_type %}
                   {% when 'image' %}
                     {%- liquid
@@ -1242,6 +1379,9 @@
                       # alt pehle assign karna zaroori hai: filter argument ke andar
                       # "| default" lagane se class wagera image_tag tak pohanchte hi nahi thay
                       assign sh_img_alt = media.alt | default: product.title
+                      if sh_tag != blank
+                        assign sh_img_alt = media.alt | remove_first: '#' | prepend: ' - ' | prepend: product.title
+                      endif
                     -%}
                     {{
                       media
@@ -1293,8 +1433,9 @@
                 if forloop.index0 == sh_start_index
                   assign thumb_on = true
                 endif
+                assign sh_key = '|' | append: media.id | append: '|'
               -%}
-              <button type="button" class="sh-gallery-thumb{% if thumb_on %} is-active{% endif %}" data-goto="{{ forloop.index0 }}" aria-label="Show image {{ forloop.index }} of {{ media_count }}"{% if thumb_on %} aria-current="true"{% endif %}>
+              <button type="button" class="sh-gallery-thumb{% if thumb_on %} is-active{% endif %}" data-goto="{{ forloop.index0 }}" aria-label="Show image {{ forloop.index }}"{% if thumb_on %} aria-current="true"{% endif %}{% if sh_hidden_ids contains sh_key %} hidden{% endif %}>
                 {%- if media.preview_image != blank -%}
                   {{ media.preview_image | image_url: width: 240 | image_tag: loading: 'lazy', widths: '120,180,240', sizes: thumb_sizes, alt: '' }}
                 {%- endif -%}
@@ -1311,7 +1452,8 @@
     {% if media_count > 1 and show_thumbs == false %}
       <div class="sh-gallery-dots" aria-label="Product images">
         {% for media in product.media %}
-          <button type="button" class="sh-gallery-dot{% if forloop.index0 == sh_start_index %} is-active{% endif %}" data-goto="{{ forloop.index0 }}" aria-label="Go to image {{ forloop.index }}"></button>
+          {%- assign sh_key = '|' | append: media.id | append: '|' -%}
+          <button type="button" class="sh-gallery-dot{% if forloop.index0 == sh_start_index %} is-active{% endif %}" data-goto="{{ forloop.index0 }}" aria-label="Go to image {{ forloop.index }}"{% if sh_hidden_ids contains sh_key %} hidden{% endif %}></button>
         {% endfor %}
       </div>
     {% endif %}
@@ -1371,12 +1513,23 @@
         else if (r.right > l.right) thumbList.scrollLeft += r.right - l.right + 8;
       }
 
+      /* sirf woh slides jo is variant par dikh rahi hain (hidden wali skip) */
+      var vis = [];
+      function refreshVisible() {
+        vis = [];
+        slides.forEach(function (s, i) { if (!s.hidden) vis.push(i); });
+        if (!vis.length) slides.forEach(function (s, i) { vis.push(i); });
+        arrows.forEach(function (b) { b.hidden = vis.length < 2; });
+      }
+      refreshVisible();
+
+      /* n = slide ka asli index (data-index) */
       function goTo(n) {
-        if (total < 1 || !track) return;
-        var next = ((n % total) + total) % total;
+        if (total < 1 || !track || !vis.length) return;
+        var next = vis.indexOf(n) === -1 ? vis[0] : n;
         if (ready && next === index) return;
         index = next;
-        track.style.transform = 'translateX(-' + (index * 100) + '%)';
+        track.style.transform = 'translateX(-' + (vis.indexOf(index) * 100) + '%)';
         dots.forEach(function (d, i) { d.classList.toggle('is-active', i === index); });
         thumbs.forEach(function (t, i) {
           var on = i === index;
@@ -1388,11 +1541,42 @@
         if (zoomBtn) zoomBtn.hidden = !slideImg(index);
         root.querySelectorAll('video').forEach(function (v) { v.pause(); });
       }
+      function step(d) {
+        var len = vis.length;
+        if (len < 2) return;
+        var pos = vis.indexOf(index) + d;
+        goTo(vis[((pos % len) + len) % len]);
+      }
       root.shGoTo = goTo;
+
+      /* Variant badla: us ke option values (handles) wali tagged images + bina
+         tag wali images dikhao, baaki chhupa do. prefer = variant ki apni image. */
+      root.shFilter = function (handles, prefer) {
+        handles = handles || [];
+        var any = false;
+        slides.forEach(function (s) {
+          var t = s.dataset.tag;
+          if (!t || handles.indexOf(t) !== -1) any = true;
+        });
+        slides.forEach(function (s, i) {
+          var t = s.dataset.tag;
+          var hide = any && !!t && handles.indexOf(t) === -1;
+          s.hidden = hide;
+          if (thumbs[i]) thumbs[i].hidden = hide;
+          if (dots[i]) dots[i].hidden = hide;
+        });
+        refreshVisible();
+        index = -1;
+        var wasReady = ready;
+        ready = false;
+        goTo(prefer !== null && prefer !== undefined && vis.indexOf(prefer) !== -1 ? prefer : vis[0]);
+        ready = wasReady;
+        if (thumbList) { thumbList.scrollTop = 0; thumbList.scrollLeft = 0; revealThumb(thumbs[index]); }
+      };
 
       arrows.forEach(function (b) {
         b.addEventListener('click', function () {
-          goTo(b.dataset.direction === 'next' ? index + 1 : index - 1);
+          step(b.dataset.direction === 'next' ? 1 : -1);
         });
       });
       dots.forEach(function (d) {
@@ -1416,7 +1600,7 @@
           var dx = startX - e.changedTouches[0].clientX;
           var dy = startY - e.changedTouches[0].clientY;
           if (Math.abs(dx) > 10 || Math.abs(dy) > 10) swiped = true;
-          if (total > 1 && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) goTo(dx > 0 ? index + 1 : index - 1);
+          if (vis.length > 1 && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) step(dx > 0 ? 1 : -1);
         }, { passive: true });
       }
 
@@ -1510,6 +1694,8 @@
           goTo(imgIdx[zPos]);
         };
         var open = function () {
+          /* zoom mein bhi sirf is variant ki images */
+          imgIdx = allImgIdx.filter(function (i) { return !slides[i].hidden; });
           var p = imgIdx.indexOf(index);
           if (p < 0) return;
           if (zTot) zTot.textContent = imgIdx.length;
@@ -1521,7 +1707,8 @@
         };
 
         if (zoomBtn) zoomBtn.addEventListener('click', open);
-        imgIdx.forEach(function (i) {
+        var allImgIdx = imgIdx.slice();
+        allImgIdx.forEach(function (i) {
           slideImg(i).addEventListener('click', function () { if (!swiped) open(); });
         });
         dlg.querySelector('[data-zoom-close]').addEventListener('click', function () { dlg.close(); });
@@ -1654,6 +1841,11 @@
         assign has_real_options = true
       endunless
     endfor
+
+    assign use_tiles = false
+    if TILES_TAG != blank and product.tags contains TILES_TAG and product.options.size == 1
+      assign use_tiles = true
+    endif
   %}
 
   <div class="sh-pdp" id="ShPdp-{{ product.id }}" data-gallery="ShGallery-{{ product.id }}">
@@ -1949,7 +2141,65 @@
       </ul>
     </div>
 
-    {% if has_real_options %}
+    {% if has_real_options and use_tiles %}
+      {% comment %} Tiles: product par tag "variant-tiles" ho aur ek hi option ho {% endcomment %}
+      <div class="sh-variants">
+        <fieldset class="sh-variants-box">
+          <legend class="sh-variants-legend">{{ VARIANT_BOX_TITLE }}</legend>
+          {% assign option = product.options_with_values.first %}
+          <div class="sh-option" data-option-position="{{ option.position }}">
+            <span class="sh-option-label">{{ OPTION_LABEL_PREFIX }} {{ option.name }}</span>
+            <div class="sh-tiles">
+              {% for value in option.values %}
+                {%- liquid
+                  assign tv = product.variants | where: 'option1', value | first
+                  assign tile_img = tv.featured_image
+                  if tile_img == blank
+                    assign want = value | handleize
+                    for m in product.media
+                      assign m_first = m.alt | slice: 0
+                      if m_first == '#'
+                        assign m_tag = m.alt | remove_first: '#' | handleize
+                        if m_tag == want and m.preview_image != blank
+                          assign tile_img = m.preview_image
+                          break
+                        endif
+                      endif
+                    endfor
+                  endif
+                  if tile_img == blank
+                    assign tile_img = product.featured_image
+                  endif
+                  assign tile_save = 0
+                  if tv.compare_at_price > tv.price
+                    assign tile_save = tv.compare_at_price | minus: tv.price
+                  endif
+                -%}
+                <button
+                  type="button"
+                  class="sh-pill sh-tile{% if option.selected_value == value %} is-selected{% endif %}{% unless tv.available %} is-unavailable{% endunless %}"
+                  data-option-position="{{ option.position }}"
+                  data-option-value="{{ value | escape }}"
+                  aria-pressed="{% if option.selected_value == value %}true{% else %}false{% endif %}"
+                  aria-label="{{ value | escape }}, {{ tv.price | money_without_trailing_zeros | strip_html | escape }}"
+                >
+                  <span class="sh-tile__media">
+                    {%- if tile_img != blank -%}
+                      {{ tile_img | image_url: width: 240 | image_tag: loading: 'lazy', widths: '120,180,240', sizes: '120px', alt: '' }}
+                    {%- endif -%}
+                  </span>
+                  {%- if tile_save > 0 -%}
+                    <span class="sh-tile__save">{{ TILE_SAVE_TEXT }} {{ tile_save | money_without_trailing_zeros }}</span>
+                  {%- endif -%}
+                  <span class="sh-tile__name">{{ value }}</span>
+                  <span class="sh-tile__price">{{ tv.price | money_without_trailing_zeros }}</span>
+                </button>
+              {% endfor %}
+            </div>
+          </div>
+        </fieldset>
+      </div>
+    {% elsif has_real_options %}
       <div class="sh-variants">
         <fieldset class="sh-variants-box">
           <legend class="sh-variants-legend">{{ VARIANT_BOX_TITLE }}</legend>
@@ -1981,6 +2231,7 @@
         "id": {{ v.id }},
         "available": {{ v.available }},
         "options": {{ v.options | json }},
+        "handles": [{% for o in v.options %}{{ o | handleize | json }}{% unless forloop.last %},{% endunless %}{% endfor %}],
         "price": {{ v.price | money | json }},
         "price_cents": {{ v.price | default: 0 }},
         "compare_cents": {{ v.compare_at_price | default: 0 }},
@@ -2071,10 +2322,14 @@
           history.replaceState({}, '', url.toString());
         }
 
-        if (gallery && typeof gallery.shGoTo === 'function' && variant.media_index !== null) {
+        if (gallery && typeof gallery.shFilter === 'function') {
+          /* pehli dafa (page load) server ne pehle hi sahi images dikhayi hain */
+          if (!first) gallery.shFilter(variant.handles, variant.media_index);
+        } else if (gallery && typeof gallery.shGoTo === 'function' && variant.media_index !== null) {
           gallery.shGoTo(variant.media_index);
         }
       }
+      var first = true;
 
       root.querySelectorAll('.sh-pill').forEach(function (pill) {
         pill.addEventListener('click', function () {
@@ -2090,6 +2345,7 @@
       });
 
       apply();
+      first = false;
     })();
   </script>
 
